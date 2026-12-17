@@ -53,6 +53,15 @@ class Skier(Agent):
         self._configure_profile()
 
         self.v_max = self.v_max_p
+
+        # Jeśli narciarz startuje w strefie mgły, nie pojawia się od razu przy 54 km/h
+        start_fog = model.terrain.get_fog_density(pos[0], pos[1])
+        if start_fog > 0.05:
+            start_vis = model.terrain.get_visibility_range(pos[0], pos[1])
+            fog_cap = max(2.5, self.fog_risk_factor * start_vis)
+            self.v_max = min(self.v_max_p, fog_cap)
+            self.v = min(self.v, self.v_max)
+
         self.is_finished = False
         self.start_step: int = model.simulation_step
 
@@ -63,6 +72,7 @@ class Skier(Agent):
         # Statystyki interakcji z terenem
         self.time_on_ice: int = 0
         self.time_on_moguls: int = 0
+        self.time_in_fog: int = 0
         self.ice_slips_count: int = 0
 
         # Stan manewru
@@ -95,18 +105,21 @@ class Skier(Agent):
             self.sigma_base = 2.0         # mniejsza precyzja, większy rozrzut
             self.ice_aversion = 0.90      # wysoka awersja do lodu
             self.mogul_aversion = 0.85
+            self.fog_risk_factor = 0.75   # bardzo ostrożny we mgle (jedzie wolniej niż widzi)
         elif self.skill_level == "expert":
             self.v_max_p = 30.0
             self.v = 15.0
             self.sigma_base = 1.2         # wysoka precyzja prowadzenia
             self.ice_aversion = 0.35      # mniejsza panika na lodzie
             self.mogul_aversion = 0.25
+            self.fog_risk_factor = 1.35   # skłonność do brawury (jedzie nieco szybciej niż widzi)
         else:  # intermediate
             self.v_max_p = 20.0
             self.v = 10.0
             self.sigma_base = 1.5
             self.ice_aversion = 0.60
             self.mogul_aversion = 0.50
+            self.fog_risk_factor = 1.00   # dostosowuje prędkość do zasięgu wzroku
 
         # 2. Modyfikatory stylu jazdy
         if self.style == "plow":
@@ -183,6 +196,11 @@ class Skier(Agent):
                 self.turn_length = 3
                 self.s_y = min(self.s_y, 0.75)
 
+            # W gęstej mgle ostrożniejsi narciarze skracają długie skręty
+            current_fog_turn = self.model.terrain.get_fog_density(x, y)
+            if current_fog_turn > 0.50 and self.skill_level != "expert" and self.turn_length > 5:
+                self.turn_length = 5
+
             self.turn_stage = 1
             if self.current_direction in ("left", "right"):
                 self._prev_turn = self.current_direction
@@ -220,10 +238,16 @@ class Skier(Agent):
         rel_pos = float(x - left_b) / float(slope_w)
         gamma_x = compute_gamma_x(rel_pos=rel_pos, gamma_max=5.0)
 
+        # Odczyt lokalnej mgły i zasięgu widoczności
+        current_fog = self.model.terrain.get_fog_density(x, y)
+        visibility_range = self.model.terrain.get_visibility_range(x, y)
+
         # Rozkład bazowy B
         sigma_cur = self.sigma_base
         if current_ice > 0.3:
             sigma_cur += 0.5  # na lodzie tracimy kontrolę, rośnie wariancja
+        if current_fog > 0.0:
+            sigma_cur += 0.8 * current_fog  # we mgle spada precyzja (brak punktów odniesienia)
 
         B = compute_base_distribution(
             w=w,
@@ -237,11 +261,23 @@ class Skier(Agent):
             s_y=self.s_y,
         )
 
-        # 5. Maski środowiska i anizotropowej kolizji
+        # 5. Maski środowiska i anizotropowej kolizji (ograniczone zasięgiem wzroku we mgle)
         M_env = self.model.terrain.extract_env_mask(
-            x, y, v_int, ice_aversion=self.ice_aversion, mogul_aversion=self.mogul_aversion
+            x,
+            y,
+            v_int,
+            ice_aversion=self.ice_aversion,
+            mogul_aversion=self.mogul_aversion,
+            visibility_range=visibility_range if current_fog > 0.0 else None,
+            fog_density=current_fog,
         )
-        M_coll = self.model.extract_anisotropic_collision_mask(x, y, v_int, self)
+        M_coll = self.model.extract_anisotropic_collision_mask(
+            x,
+            y,
+            v_int,
+            self,
+            visibility_range=visibility_range if current_fog > 0.0 else None,
+        )
 
         # 6. Wyznaczenie wykładników sterowalności beta(v_self, skill)
         # Przy dużej prędkości beta -> 0, pęd narciarza przeciąża chęć ominięcia!
@@ -311,11 +347,15 @@ class Skier(Agent):
         # 1. Odczyt właściwości terenu w nowej pozycji
         ice_intensity = self.model.terrain.get_ice_intensity(new_x, new_y)
         mogul_roughness = self.model.terrain.get_mogul_roughness(new_x, new_y)
+        fog_density = self.model.terrain.get_fog_density(new_x, new_y)
+        visibility_range = self.model.terrain.get_visibility_range(new_x, new_y)
 
         if ice_intensity > 0.20:
             self.time_on_ice += 1
         if mogul_roughness > 0.20:
             self.time_on_moguls += 1
+        if fog_density > 0.10:
+            self.time_in_fog += 1
 
         # 2. Efektywne hamowanie krawędzią (na lodzie drastyczny spadek przyczepności!)
         k_h_eff = self.k_h * (1.0 - 0.80 * ice_intensity)
@@ -331,20 +371,22 @@ class Skier(Agent):
             self.ice_slips_count += 1
             v_new += 1.8  # przyspieszenie ześlizgowe (brak możliwości zahamowania)
 
-        # 5. Losowe zwolnienie p_zw (Nagel-Schreckenberg)
-        if self.model.rng.random() < self.p_zw:
+        # 5. Losowe zwolnienie p_zw (Nagel-Schreckenberg, większa asekuracja we mgle)
+        p_zw_eff = min(0.65, self.p_zw + 0.15 * fog_density)
+        if self.model.rng.random() < p_zw_eff:
             v_new = max(1.0, v_new - 1.0)
 
         # 6. Rozpędzanie przy małych prędkościach
         if v_new < 0.5 * self.v_max and mogul_roughness < 0.30:
             v_new += 1.0
 
-        # 7. Aktualizacja v_max
+        # 7. Aktualizacja v_max (nachylenie, muldy i widoczność we mgle)
         local_inclination = self.model.terrain.get_slope_inclination(new_x, new_y)
-        self._update_v_max(local_inclination, mogul_roughness)
+        self._update_v_max(local_inclination, mogul_roughness, fog_density, visibility_range)
 
-        # Ograniczenie prędkości
-        self.v = float(np.clip(v_new, 1.0, self.v_max))
+        # Ograniczenie prędkości (płynne wyhamowanie przy wjeździe w strefę mgły)
+        upper_v = max(self.v_max, self.v - 3.5) if fog_density > 0.10 else self.v_max
+        self.v = float(np.clip(v_new, 1.0, upper_v))
         self.speed_history.append(self.v)
 
         # Akumulacja danych zakrętu
@@ -358,8 +400,14 @@ class Skier(Agent):
             self.is_finished = True
             self._finalize_turn_metric()
 
-    def _update_v_max(self, inclination: float, mogul_roughness: float = 0.0) -> None:
-        """Wyznacza dopuszczalną prędkość maksymalną w zależności od nachylenia i muld."""
+    def _update_v_max(
+        self,
+        inclination: float,
+        mogul_roughness: float = 0.0,
+        fog_density: float = 0.0,
+        visibility_range: float = 100.0,
+    ) -> None:
+        """Wyznacza dopuszczalną prędkość maksymalną w zależności od nachylenia, muld i mgły."""
         if inclination < 0.35:
             factor = 1.0
         elif inclination < 0.45:
@@ -372,9 +420,13 @@ class Skier(Agent):
 
         if mogul_roughness > 0.20:
             mogul_cap = 3.5 + 3.0 * (1.0 - mogul_roughness)
-            self.v_max = min(base_vmax, mogul_cap)
-        else:
-            self.v_max = base_vmax
+            base_vmax = min(base_vmax, mogul_cap)
+
+        if fog_density > 0.05:
+            fog_cap = max(2.5, self.fog_risk_factor * visibility_range)
+            base_vmax = min(base_vmax, fog_cap)
+
+        self.v_max = base_vmax
 
     def _finalize_turn_metric(self) -> None:
         """Zapisuje statystyki zakończonego zakrętu."""

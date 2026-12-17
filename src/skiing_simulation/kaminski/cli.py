@@ -69,7 +69,26 @@ def build_parser() -> argparse.ArgumentParser:
         "--features",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="Włącz/wyłącz strefy trudności: płaty lodu i pole muld (domyślnie: włączone)",
+        help="Włącz/wyłącz przeszkody i strefy trudności na stoku (domyślnie: włączone)",
+    )
+    parser.add_argument(
+        "--initial-surface",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Włącz/wyłącz startowe plamy lodu i muld (z --no-initial-surface zostają tylko słupy i dynamiczne zużycie)",
+    )
+    parser.add_argument(
+        "--fog",
+        type=float,
+        default=0.0,
+        help="Gęstość mgły w zakresie 0.0 (brak) - 1.0 (gęste mleko, widoczność ~4m) (domyślnie: 0.0)",
+    )
+    parser.add_argument(
+        "--fog-mode",
+        type=str,
+        choices=["global", "top", "zone"],
+        default="global",
+        help="Zasięg mgły na stoku: global (cały stok), top (górna połowa), zone (środkowa strefa) (domyślnie: global)",
     )
     parser.add_argument(
         "--output",
@@ -97,8 +116,20 @@ def main(argv: Optional[list[str]] = None) -> int:
     limit_info = f"max_kroków={args.max_steps}" if args.max_steps is not None else "trwa do zjazdu wszystkich"
     print(f"Liczba agentów: {args.skiers}, seed={args.seed}, tryb: {limit_info}")
 
-    features_info = "włączone (płaty lodu + pole muld)" if args.features else "wyłączone (jednolity stok)"
+    if not args.features:
+        features_info = "wyłączone (jednolity stok, bez słupów)"
+    elif args.initial_surface:
+        features_info = "włączone (słupy wyciągu + startowe plamy lodu i muld)"
+    else:
+        features_info = "tylko słupy wyciągu (czysty sztruks na starcie, lód i muldy tylko dynamiczne)"
     print(f"Strefy trudności terenu: {features_info}")
+
+    fog_density = max(0.0, min(1.0, args.fog))
+    if fog_density > 0.0:
+        vis_est = 4.0 + (35.0 - 4.0) * ((1.0 - fog_density) ** 2)
+        print(f"Warunki pogodowe: MGŁA {fog_density * 100:.0f}% (tryb={args.fog_mode}, widoczność ~{vis_est:.1f} m)")
+    else:
+        print("Warunki pogodowe: bez mgły (pełna widoczność)")
 
     model = SkiModel(
         width=args.width,
@@ -106,6 +137,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         buffer_zone_r=args.buffer_r,
         use_kasprowy_profile=True,
         enable_terrain_features=args.features,
+        enable_initial_surface=args.initial_surface,
+        fog_density=fog_density,
+        fog_mode=args.fog_mode,
         seed=args.seed,
     )
     if args.skiers > 6:
@@ -127,6 +161,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(f"• Ukończyło zjazd:         {stats['finished_skiers']} / {stats['total_skiers']}")
     print(f"• Całkowita liczba kroków: {stats['total_steps']}")
     print(f"• Wykryte kolizje:         {stats['total_collisions']}")
+    print(f"• Groźne wypadki:          {stats['total_crashes']} (w tym uderzenia w słup: {stats['total_obstacle_hits']})")
     print(f"• Średnia prędkość:        {stats['average_speed_ms']:.2f} m/s ({stats['average_speed_kmh']:.1f} km/h)")
     print(f"• Maksymalna prędkość:     {stats['max_speed_kmh']:.1f} km/h")
     print(f"• Zarejestrowane zakręty:  {stats['total_turns_recorded']}")
@@ -134,6 +169,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"• Czas w strefie lodu:     {stats['total_time_ice']} kroków")
         print(f"• Czas w polu muld:        {stats['total_time_moguls']} kroków")
         print(f"• Poślizgi na lodzie:      {stats['total_ice_slips']}")
+    if fog_density > 0.0:
+        print(f"• Czas we mgle:            {stats['total_time_fog']} kroków (min. widoczność: {stats['min_visibility_m']:.1f} m)")
 
     visualizer = KaminskiVisualizer(model)
     saved_path = visualizer.render_dashboard(output_path=args.output)

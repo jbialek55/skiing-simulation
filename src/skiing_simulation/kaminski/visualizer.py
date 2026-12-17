@@ -26,6 +26,79 @@ class KaminskiVisualizer:
     def __init__(self, model: SkiModel) -> None:
         self.model = model
 
+    def _draw_fog_overlay(
+        self,
+        ax: plt.Axes,
+        show_badge: bool = True,
+        zorder_fill: float = 3.5,
+        zorder_label: float = 11.0,
+    ) -> bool:
+        """Rysuje wyraźną półprzezroczystą warstwę mgły oraz linię jej granicy."""
+        terrain = self.model.terrain
+        has_fog = bool(np.any(terrain.fog_map > 0.01))
+        if not has_fog:
+            return False
+
+        # Wyraźny, chłodny stalowo-szary odcień chmury odróżniający się od białego śniegu
+        fog_rgba = np.zeros((terrain.length, terrain.width, 4), dtype=float)
+        fog_rgba[:, :, 0] = 0.40
+        fog_rgba[:, :, 1] = 0.50
+        fog_rgba[:, :, 2] = 0.62
+        fog_rgba[:, :, 3] = np.clip(0.62 * terrain.fog_map, 0.0, 0.65)
+        ax.imshow(
+            fog_rgba,
+            aspect="auto",
+            extent=[0, terrain.width, terrain.length, 0],
+            zorder=zorder_fill,
+        )
+
+        # Wyznaczenie wyraźnych linii granicznych chmury (tam gdzie mgła przechodzi przez 50% gęstości)
+        fog_profile = np.max(terrain.fog_map, axis=1)
+        threshold = 0.5 * terrain.fog_density
+        in_fog = fog_profile >= threshold
+        transitions = np.where(np.diff(in_fog.astype(int)) != 0)[0]
+        for y_edge in transitions:
+            ax.axhline(
+                float(y_edge),
+                color="#2c3e50",
+                linestyle="--",
+                linewidth=1.8,
+                alpha=0.85,
+                zorder=zorder_fill + 0.5,
+            )
+            ax.text(
+                terrain.width - 0.8,
+                float(y_edge) - 3.0,
+                "GRANICA MGŁY",
+                color="#1f2d3d",
+                fontsize=7.0,
+                fontweight="bold",
+                ha="right",
+                va="bottom",
+                bbox=dict(boxstyle="round,pad=0.18", fc="#e8eef4", ec="#4a6078", alpha=0.88),
+                zorder=zorder_label,
+            )
+
+        if show_badge:
+            fog_rows = np.where(fog_profile > 0.1)[0]
+            if len(fog_rows) > 0:
+                fog_y_label = float(fog_rows[0]) + min(38.0, 0.28 * len(fog_rows))
+                min_vis = 4.0 + (35.0 - 4.0) * ((1.0 - terrain.fog_density) ** 2)
+                ax.text(
+                    terrain.width - 1.0,
+                    fog_y_label,
+                    f"MGŁA {terrain.fog_density * 100:.0f}%\nwidoczność ~{min_vis:.1f} m",
+                    color="#1a2530",
+                    fontsize=8.0,
+                    fontweight="bold",
+                    ha="right",
+                    va="center",
+                    bbox=dict(boxstyle="round,pad=0.35", fc="#edf2f7", ec="#2c3e50", linewidth=1.2, alpha=0.92),
+                    zorder=zorder_label,
+                )
+
+        return True
+
     def render_dashboard(
         self,
         output_path: str | Path = "data/kaminski/kaminski_simulation_result.png",
@@ -52,6 +125,9 @@ class KaminskiVisualizer:
         ax1.fill_betweenx(y_vals, 0, left_borders, color="gainsboro", alpha=0.8)
         ax1.fill_betweenx(y_vals, right_borders, terrain.width, color="gainsboro", alpha=0.8)
 
+        # Rysowanie warstwy mgły (jeśli aktywna)
+        has_fog = self._draw_fog_overlay(ax1, show_badge=True, zorder_fill=3.5, zorder_label=11.0)
+
         # Rysowanie przeszkód stałych (słupy wyciągu)
         for obs in terrain.obstacles:
             ax1.plot(obs["cx"], obs["cy"], marker="o", markersize=14, color="black", zorder=8)
@@ -72,15 +148,19 @@ class KaminskiVisualizer:
 
         # Trajektorie
         colors = plt.cm.tab10.colors
+        n_agents = len(self.model.agents)
+        traj_alpha = 0.32 if n_agents > 25 else 0.80
+        traj_lw = 0.9 if n_agents > 25 else 1.5
         for i, skier in enumerate(self.model.agents):
             if len(skier.trajectory) > 1:
                 traj = np.array(skier.trajectory)
                 c = colors[i % len(colors)]
-                lbl = f"#{i} {skier.style} ({skier.skill_level})" if len(self.model.agents) <= 8 else None
-                ax1.plot(traj[:, 0], traj[:, 1], color=c, alpha=0.75, linewidth=1.5, label=lbl)
-                ax1.scatter(traj[0, 0], traj[0, 1], color=c, s=20, zorder=5)
+                lbl = f"#{i} {skier.style} ({skier.skill_level})" if n_agents <= 8 else None
+                ax1.plot(traj[:, 0], traj[:, 1], color=c, alpha=traj_alpha, linewidth=traj_lw, label=lbl, zorder=5)
+                if n_agents <= 30:
+                    ax1.scatter(traj[0, 0], traj[0, 1], color=c, s=20, zorder=5)
                 end_x, end_y = traj[-1, 0], traj[-1, 1]
-                ax1.scatter(end_x, end_y, marker="X", color=c, edgecolor="black", s=40, zorder=6)
+                ax1.scatter(end_x, end_y, marker="X", color=c, edgecolor="black", s=22 if n_agents > 25 else 40, zorder=6)
 
         # Miejsca wypadków / zderzeń (ze słupami i między narciarzami)
         if self.model.crash_locations:
@@ -101,7 +181,11 @@ class KaminskiVisualizer:
         ax1.set_ylim(terrain.length + 6, 0)
         ax1.set_xlabel("Szerokość x [m]")
         ax1.set_ylabel("Długość stoku y [m]")
-        ax1.set_title("Trajektorie i przeszkody\n(zróżnicowane style i wypadki)")
+        ax1.set_title(
+            f"Trajektorie i przeszkody\n(mgła {terrain.fog_density * 100:.0f}%, wypadki: {self.model.total_crashes})"
+            if has_fog
+            else "Trajektorie i przeszkody\n(zróżnicowane style i wypadki)"
+        )
         if len(self.model.agents) <= 8:
             ax1.legend(loc="upper right", fontsize=7.5, framealpha=0.85)
         ax1.grid(True, linestyle=":", alpha=0.5)
@@ -124,9 +208,16 @@ class KaminskiVisualizer:
         for obs in terrain.obstacles:
             ax2.plot(obs["cx"], obs["cy"], marker="o", markersize=14, color="black", zorder=8)
 
+        # Podpisy początkowych stref lodu i muld + nakładka mgły również na Panelu 2
+        for ip in terrain.ice_patches:
+            ax2.text(ip["cx"], ip["cy"], "LÓD", color="#023e8a", fontsize=8, fontweight="bold", ha="center", va="center", zorder=7)
+        for mf in terrain.mogul_fields:
+            ax2.text(mf["cx"], mf["cy"], "MULDY", color="#7f2b00", fontsize=8, fontweight="bold", ha="center", va="center", zorder=7)
+        self._draw_fog_overlay(ax2, show_badge=False, zorder_fill=3.5, zorder_label=9.0)
+
         ax2.set_xlabel("Szerokość x [m]")
         ax2.set_ylabel("Długość stoku y [m]")
-        ax2.set_title("Stygmergia stoku (Zużycie)\nNiebieski=Lód, Pomarańczowy=Muldy")
+        ax2.set_title("Zużycie stoku \nNiebieski=Lód, Pomarańczowy=Muldy")
 
         # ----------------------------------------------------
         # Panel 3: Prędkość w zakręcie a nachylenie (Rys. 6.13)
@@ -222,6 +313,15 @@ class KaminskiVisualizer:
         ax_slope.fill_betweenx(y_vals, 0, left_borders, color="#d0d0d0", alpha=0.9, zorder=2)
         ax_slope.fill_betweenx(y_vals, right_borders, terrain.width, color="#d0d0d0", alpha=0.9, zorder=2)
 
+        # Nakładka mgły na animacji (z wyraźną granicą chmury)
+        has_fog = self._draw_fog_overlay(ax_slope, show_badge=True, zorder_fill=3.5, zorder_label=9.0)
+
+        # Podpisy początkowych stref lodu i muld na animacji
+        for ip in terrain.ice_patches:
+            ax_slope.text(ip["cx"], ip["cy"], "LÓD", color="#023e8a", fontsize=8, fontweight="bold", ha="center", va="center", zorder=4)
+        for mf in terrain.mogul_fields:
+            ax_slope.text(mf["cx"], mf["cy"], "MULDY", color="#7f2b00", fontsize=8, fontweight="bold", ha="center", va="center", zorder=4)
+
         # Rysowanie przeszkód stałych (słupy wyciągu)
         for obs in terrain.obstacles:
             ax_slope.plot(obs["cx"], obs["cy"], marker="o", markersize=14, color="black", zorder=6)
@@ -281,14 +381,16 @@ class KaminskiVisualizer:
 
         finish_offsets_x = np.linspace(8, terrain.width - 8, total_skiers)
 
+        anim_trail_alpha = 0.75 if total_skiers > 25 else 0.80
+        anim_trail_lw = 1.3 if total_skiers > 25 else 1.5
         for i, skier in enumerate(self.model.agents):
             c = colors[i % len(colors)]
             lbl = f"#{i} {skier.style[:4]} ({skier.skill_level[:3]})"
-            (line,) = ax_slope.plot([], [], color=c, linewidth=1.5, alpha=0.80, zorder=5)
-            (dot,) = ax_slope.plot([], [], marker="o", markersize=6, color=c, markeredgecolor="black", markeredgewidth=0.5, zorder=7)
-            (badge,) = ax_slope.plot([], [], marker="X", markersize=7, color=c, markeredgecolor="black", markeredgewidth=1.0, zorder=8)
-            (s_line,) = ax_speed.plot([], [], color=c, linewidth=1.5, alpha=0.85, label=lbl if total_skiers <= 8 else None)
-            (r_line,) = ax_turn.plot([], [], color=c, linewidth=1.3, alpha=0.80)
+            (line,) = ax_slope.plot([], [], color=c, linewidth=anim_trail_lw, alpha=anim_trail_alpha, zorder=5)
+            (dot,) = ax_slope.plot([], [], marker="o", markersize=5 if total_skiers > 25 else 6, color=c, markeredgecolor="black", markeredgewidth=0.4, zorder=7)
+            (badge,) = ax_slope.plot([], [], marker="X", markersize=5 if total_skiers > 25 else 7, color=c, markeredgecolor="black", markeredgewidth=0.6, zorder=8)
+            (s_line,) = ax_speed.plot([], [], color=c, linewidth=0.9 if total_skiers > 25 else 1.5, alpha=0.45 if total_skiers > 25 else 0.85, label=lbl if total_skiers <= 8 else None)
+            (r_line,) = ax_turn.plot([], [], color=c, linewidth=0.8 if total_skiers > 25 else 1.3, alpha=0.40 if total_skiers > 25 else 0.80)
 
             trail_lines.append(line)
             head_dots.append(dot)
@@ -324,11 +426,11 @@ class KaminskiVisualizer:
             zorder=20,
         )
 
-        # Prekalkulacja ewolucji stygmergii stoku
+        # Prekalkulacja ewolucji stygmergii stoku (startujemy od początkowych stref lodu i muld)
         stygmergy_frames: list[np.ndarray] = []
         temp_snow = np.ones((terrain.length, terrain.width), dtype=float)
-        temp_ice = np.zeros((terrain.length, terrain.width), dtype=float)
-        temp_moguls = np.zeros((terrain.length, terrain.width), dtype=float)
+        temp_ice = terrain.initial_ice_map.copy()
+        temp_moguls = terrain.initial_moguls_map.copy()
 
         for step_idx in range(total_steps):
             for skier in self.model.agents:
@@ -369,7 +471,7 @@ class KaminskiVisualizer:
                                 if 0 <= mx < terrain.width:
                                     m_dist_sq = ((mx - dep_cx) ** 2 + (my - dep_cy) ** 2) / (r_mg ** 2)
                                     if m_dist_sq <= 1.0:
-                                        temp_moguls[my, mx] = min(1.0, temp_moguls[my, mx] + 0.12 * (1.0 - m_dist_sq) * scrape)
+                                        temp_moguls[my, mx] = min(1.0, temp_moguls[my, mx] + 0.30 * (1.0 - m_dist_sq) * scrape)
 
             # Zapisz stan nawierzchni dla wybranych klatek
             if step_idx in frame_indices:
@@ -415,8 +517,12 @@ class KaminskiVisualizer:
                     head_dots[i].set_data([fin_x], [fin_y])
                     finish_badges[i].set_data([traj[-1][0]], [traj[-1][1]])
 
-                    pts = np.array(traj)
-                    trail_lines[i].set_data(pts[:, 0], pts[:, 1])
+                    if total_skiers > 25:
+                        # Przy dużym ruchu wygaszamy stare ślady, aby dobrze było widać narastające muldy i lód
+                        trail_lines[i].set_data([], [])
+                    else:
+                        pts = np.array(traj)
+                        trail_lines[i].set_data(pts[:, 0], pts[:, 1])
 
                     # Wykres prędkości w czasie globalnym
                     t_axis = np.arange(skier.start_step, skier.start_step + len(speeds))
@@ -425,7 +531,11 @@ class KaminskiVisualizer:
                     active_count += 1
                     cur_len = t_rel + 1
                     pts = np.array(traj[:cur_len])
-                    trail_lines[i].set_data(pts[:, 0], pts[:, 1])
+                    if total_skiers > 25:
+                        tail = pts[-12:]
+                        trail_lines[i].set_data(tail[:, 0], tail[:, 1])
+                    else:
+                        trail_lines[i].set_data(pts[:, 0], pts[:, 1])
                     head_dots[i].set_data([pts[-1, 0]], [pts[-1, 1]])
                     finish_badges[i].set_data([], [])
 
@@ -443,8 +553,11 @@ class KaminskiVisualizer:
                 f"AKTYWNI NA STOKU: {active_count}",
                 f"KOLIZJE: {self.model.total_collisions} | WYPADKI: {self.model.total_crashes}",
                 f"UDERZENIA W SŁUP: {self.model.total_obstacle_hits}",
-                "-" * 28,
             ]
+            if has_fog:
+                min_vis = 4.0 + (35.0 - 4.0) * ((1.0 - terrain.fog_density) ** 2)
+                status_lines.append(f"MGŁA: {terrain.fog_density * 100:.0f}% (widoczność ~{min_vis:.1f}m)")
+            status_lines.append("-" * 28)
             status_box.set_text("\n".join(status_lines))
 
             if is_celebration:

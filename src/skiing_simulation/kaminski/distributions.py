@@ -267,8 +267,8 @@ def sample_next_position(
 
     total_prob = np.sum(P)
     if total_prob <= 1e-12:
-        # Fallback z zachowaniem bezwzględnego zakazu wjazdu w przeszkody
-        fallback = env_mask * base_dist
+        # Fallback z zachowaniem bezwzględnego zakazu wjazdu w przeszkody i preferencją omijania kolizji
+        fallback = env_mask * base_dist * np.maximum(collision_mask, 1e-4)
         fallback[hard_obstacles] = 0.0
         if np.sum(fallback) > 0:
             P = fallback / np.sum(fallback)

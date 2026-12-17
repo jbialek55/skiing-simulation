@@ -30,6 +30,9 @@ class SkiModel(Model):
         buffer_zone_r: int = 3,
         use_kasprowy_profile: bool = True,
         enable_terrain_features: bool = True,
+        enable_initial_surface: bool = True,
+        fog_density: float = 0.0,
+        fog_mode: str = "global",
         seed: Optional[int] = 42,
     ) -> None:
         super().__init__(rng=seed)
@@ -41,7 +44,12 @@ class SkiModel(Model):
             use_kasprowy_profile=use_kasprowy_profile,
         )
         if enable_terrain_features:
-            self.terrain.setup_default_features()
+            self.terrain.setup_default_features(
+                include_obstacles=True,
+                include_initial_surface=enable_initial_surface,
+            )
+        if fog_density > 0.0:
+            self.terrain.setup_fog(density=fog_density, mode=fog_mode)
 
         self.grid = MultiGrid(width=width, height=length, torus=False)
         self.simulation_step = 0
@@ -144,8 +152,9 @@ class SkiModel(Model):
         agent_y: int,
         v: int,
         calling_agent: Skier,
+        visibility_range: Optional[float] = None,
     ) -> np.ndarray:
-        """Anizotropowa (eliptyczna/stożkowa) maska unikania kolizji."""
+        """Anizotropowa (eliptyczna/stożkowa) maska unikania kolizji z uwzględnieniem widoczności."""
         w = 2 * v + 1
         h = v + 1
         mask = np.ones((h, w), dtype=float)
@@ -158,6 +167,12 @@ class SkiModel(Model):
                 continue
 
             ox, oy = other.pos
+            # We mgle narciarz nie dostrzega innych osób poza swoim zasięgiem widoczności
+            if visibility_range is not None:
+                dist_to_other = np.hypot(ox - agent_x, oy - agent_y)
+                if dist_to_other > visibility_range:
+                    continue
+
             ov = max(1.0, other.v)
 
             if other.crash_recovery_timer > 0:
@@ -166,27 +181,37 @@ class SkiModel(Model):
                     for c in range(w):
                         gx = x_start + c
                         dist = np.hypot(gx - ox, gy - oy)
-                        if dist < 3.0:
-                            mask[r, c] *= (dist / 3.0)
+                        if dist <= 2.0:
+                            mask[r, c] = 0.0
+                        elif dist < 5.0:
+                            mask[r, c] *= (dist - 2.0) / 3.0
                 continue
 
-            if (agent_x - v - ov * 1.5 <= ox <= agent_x + v + ov * 1.5) and (
-                agent_y - ov <= oy <= agent_y + v + ov * 2.0
-            ):
+            # Szacowany wektor ruchu innego narciarza na podstawie jego ostatniego kroku (antycypacja +1s)
+            if len(other.trajectory) >= 2:
+                vx_est = float(other.trajectory[-1][0] - other.trajectory[-2][0])
+                vy_est = float(other.trajectory[-1][1] - other.trajectory[-2][1])
+            else:
                 turn_dir = other.current_direction
-                # Wektor kierunkowy: lewo to -x, prawo to +x
-                vx_other = -0.5 * ov if turn_dir == "left" else (0.5 * ov if turn_dir == "right" else 0.0)
-                vy_other = ov
+                vx_est = -0.5 * ov if turn_dir == "left" else (0.5 * ov if turn_dir == "right" else 0.0)
+                vy_est = ov
 
-                v_len = np.hypot(vx_other, vy_other)
-                dir_x = vx_other / v_len
-                dir_y = vy_other / v_len
+            pred_x = ox + vx_est
+            pred_y = oy + vy_est
+
+            max_reach = max(ov, float(np.hypot(vx_est, vy_est)))
+            if (agent_x - v - max_reach * 1.6 <= ox <= agent_x + v + max_reach * 1.6) and (
+                agent_y - max_reach <= oy <= agent_y + v + max_reach * 2.0
+            ):
+                v_len = max(1e-6, float(np.hypot(vx_est, vy_est)))
+                dir_x = vx_est / v_len
+                dir_y = vy_est / v_len
 
                 perp_x = -dir_y
                 perp_y = dir_x
 
-                a_long = 1.3 * ov
-                b_lat = 0.5 * ov + 1.0
+                a_long = max(3.5, 1.3 * max_reach)
+                b_lat = max(2.5, 0.5 * max_reach + 1.5)
 
                 for r in range(h):
                     gy = y_start + r
@@ -194,26 +219,56 @@ class SkiModel(Model):
                         gx = x_start + c
                         dx_rel = gx - ox
                         dy_rel = gy - oy
+                        dist_body = np.hypot(dx_rel, dy_rel)
+                        dist_pred = np.hypot(gx - pred_x, gy - pred_y)
+
+                        # Twarda strefa ochrony ciała i przewidywanej pozycji za 1 s (dla widocznego narciarza)
+                        if dist_body <= 1.8 or dist_pred <= 2.2:
+                            mask[r, c] = 0.0
+                            continue
 
                         proj_long = dx_rel * dir_x + dy_rel * dir_y
                         proj_lat = dx_rel * perp_x + dy_rel * perp_y
 
-                        if proj_long >= -1.0:
+                        if proj_long >= -2.5:
                             norm_dist_sq = (proj_long / a_long) ** 2 + (proj_lat / b_lat) ** 2
                             if norm_dist_sq < 1.0:
                                 factor = np.sqrt(norm_dist_sq)
-                                mask[r, c] *= np.clip(factor, 0.0, 1.0)
+                                mask[r, c] *= np.clip(factor, 0.01, 1.0)
 
         return mask
 
-    def _check_trajectory_intersection(
-        self, p1: Tuple[int, int], p2: Tuple[int, int], q1: Tuple[int, int], q2: Tuple[int, int]
-    ) -> bool:
-        """Sprawdza, czy odcinki przemieszczenia dwóch narciarzy p1->p2 i q1->q2 przecinają się."""
-        def ccw(A, B, C):
-            return (C[1] - A[1]) * (B[0] - A[0]) > (B[1] - A[1]) * (C[0] - A[0])
+    def _min_simultaneous_distance(
+        self,
+        p1_old: Tuple[int, int],
+        p1_new: Tuple[int, int],
+        p2_old: Tuple[int, int],
+        p2_new: Tuple[int, int],
+    ) -> Tuple[float, float, Tuple[int, int]]:
+        """Oblicza minimalną jednoczesną odległość dwóch narciarzy oraz prędkość względną w t in (0, 1].
 
-        return (ccw(p1, q1, q2) != ccw(p2, q1, q2)) and (ccw(p1, p2, q1) != ccw(p1, p2, q2))
+        Jeśli narciarze oddalają się od siebie (iloczyn skalarny >= 0), sprawdza wyłącznie
+        pozycję końcową t=1, unikając podwójnego zliczania tej samej kolizji z poprzedniego kroku.
+        """
+        r0x = float(p1_old[0] - p2_old[0])
+        r0y = float(p1_old[1] - p2_old[1])
+        dvx = float((p1_new[0] - p1_old[0]) - (p2_new[0] - p2_old[0]))
+        dvy = float((p1_new[1] - p1_old[1]) - (p2_new[1] - p2_old[1]))
+
+        dv_sq = dvx * dvx + dvy * dvy
+        rel_speed = float(np.sqrt(dv_sq))
+        dot_val = r0x * dvx + r0y * dvy
+
+        if dv_sq < 1e-9 or dot_val >= 0.0:
+            # Narciarze nie zbliżają się do siebie – sprawdzamy tylko dystans końcowy (t = 1)
+            t_star = 1.0
+        else:
+            t_star = float(np.clip(-dot_val / dv_sq, 0.0, 1.0))
+
+        min_dist = float(np.hypot(r0x + t_star * dvx, r0y + t_star * dvy))
+        cx = int(np.clip(round(0.5 * ((p1_old[0] + t_star * (p1_new[0] - p1_old[0])) + (p2_old[0] + t_star * (p2_new[0] - p2_old[0])))), 0, self.terrain.width - 1))
+        cy = int(np.clip(round(0.5 * ((p1_old[1] + t_star * (p1_new[1] - p1_old[1])) + (p2_old[1] + t_star * (p2_new[1] - p2_old[1])))), 0, self.terrain.length - 1))
+        return min_dist, rel_speed, (cx, cy)
 
     def step(self) -> None:
         """Krok symulacji dla wszystkich narciarzy (staged activation)."""
@@ -249,7 +304,7 @@ class SkiModel(Model):
             sx, sy = skier.pos
             for obs in self.terrain.obstacles:
                 dist = np.hypot(sx - obs["cx"], sy - obs["cy"])
-                if dist <= obs["radius"] + 0.3:
+                if dist <= obs["radius"]:
                     # Uderzenie w słup wyciągu!
                     self.total_obstacle_hits += 1
                     self.total_crashes += 1
@@ -288,24 +343,25 @@ class SkiModel(Model):
                 p2_old = old_positions[s2]
                 p2_new = s2.pos
 
-                dist_now = np.hypot(p1_new[0] - p2_new[0], p1_new[1] - p2_new[1])
-                is_intersecting = self._check_trajectory_intersection(p1_old, p1_new, p2_old, p2_new)
+                min_dist, rel_speed, (cx, cy) = self._min_simultaneous_distance(p1_old, p1_new, p2_old, p2_new)
 
-                if dist_now <= 1.4 or is_intersecting:
+                if min_dist <= 1.2:
                     self.total_collisions += 1
-                    cx = (p1_new[0] + p2_new[0]) // 2
-                    cy = (p1_new[1] + p2_new[1]) // 2
                     self.collision_heatmap[cy, cx] += 1
 
-                    # Jeśli prędkość była znaczna, dochodzi do wypadku
+                    # Do groźnego wypadku (upadku) dochodzi przy bezpośrednim uderzeniu z dużą prędkością względną
+                    # (w warunkach dobrej widoczności większość zbliżeń kończy się odruchowym ominięciem; we mgle brak czasu na reakcję)
                     max_v = max(s1.v, s2.v)
-                    if max_v > 5.5:
-                        if s1.crash_recovery_timer == 0 and s1.v > 1.2:
-                            s1.trigger_crash(recovery_time=int(self.rng.integers(6, 11)))
-                        if s2.crash_recovery_timer == 0 and s2.v > 1.2:
-                            s2.trigger_crash(recovery_time=int(self.rng.integers(6, 11)))
-                        self.total_crashes += 1
-                        self.crash_locations.append((cx, cy))
+                    if max_v > 6.5 and rel_speed > 3.5 and min_dist <= 1.0:
+                        local_fog = self.terrain.get_fog_density(cx, cy)
+                        p_crash = 0.08 + 0.42 * local_fog
+                        if self.rng.random() < p_crash:
+                            if s1.crash_recovery_timer == 0 and s1.v > 1.2:
+                                s1.trigger_crash(recovery_time=int(self.rng.integers(6, 11)))
+                            if s2.crash_recovery_timer == 0 and s2.v > 1.2:
+                                s2.trigger_crash(recovery_time=int(self.rng.integers(6, 11)))
+                            self.total_crashes += 1
+                            self.crash_locations.append((cx, cy))
 
     @property
     def all_finished(self) -> bool:
@@ -337,8 +393,15 @@ class SkiModel(Model):
 
         total_time_ice = sum(a.time_on_ice for a in self.agents)
         total_time_moguls = sum(a.time_on_moguls for a in self.agents)
+        total_time_fog = sum(a.time_in_fog for a in self.agents)
         total_slips = sum(a.ice_slips_count for a in self.agents)
         total_agent_crashes = sum(a.crashes_count for a in self.agents)
+
+        min_vis = (
+            float(4.0 + (35.0 - 4.0) * ((1.0 - self.terrain.fog_density) ** 2))
+            if self.terrain.fog_density > 0.0
+            else 35.0
+        )
 
         return {
             "total_skiers": len(self.agents),
@@ -354,5 +417,9 @@ class SkiModel(Model):
             "total_turns_recorded": len(all_turn_metrics),
             "total_time_ice": total_time_ice,
             "total_time_moguls": total_time_moguls,
+            "total_time_fog": total_time_fog,
             "total_ice_slips": total_slips,
+            "fog_density": self.terrain.fog_density,
+            "fog_mode": self.terrain.fog_mode,
+            "min_visibility_m": min_vis,
         }
