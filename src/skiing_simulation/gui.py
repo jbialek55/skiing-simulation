@@ -782,7 +782,7 @@ class SkiSimulationApp:
         style_dark_axes(self.ax_deg)
         self.ax_deg.set_title("Postęp degradacji nawierzchni [%]", fontsize=9.5, fontweight="bold")
         self.ax_deg.set_xlabel("Czas symulacji [s]", fontsize=8.2)
-        self.ax_deg.set_ylabel("Powierzchnia trasy [%]                         ", fontsize=8.2)
+        self.ax_deg.set_ylabel("Powierzchnia trasy [%]", fontsize=8.2)
         self.ax_deg.grid(True, linestyle=":", color=THEME_GRID, alpha=0.65)
         (self._ice_hist_line,) = self.ax_deg.plot([], [], color="#38bdf8", linewidth=2.0, label="Lód [%]")
         (self._mog_hist_line,) = self.ax_deg.plot([], [], color="#f59e0b", linewidth=2.0, label="Muldy [%]")

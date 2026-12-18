@@ -432,8 +432,8 @@ class SkiVisualizer:
         self,
         output_path: str | Path = "data/simulation_demo.gif",
         fps: int = 12,
-        dpi: int = 100,
-        max_anim_frames: int = 140,
+        dpi: int = 88,
+        max_anim_frames: int = 110,
     ) -> Path:
         """Tworzy animację GIF: kropki na stoku + pomocniczy widok gładkich krzywych zjazdu + telemetria."""
         from matplotlib.animation import FuncAnimation

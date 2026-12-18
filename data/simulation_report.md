@@ -1,61 +1,62 @@
-# Raport z symulacji stoku: Wąskie gardło
+# Raport z symulacji zjazdów narciarzy: Szeroki czysty stok (domyślny)
 
 ## 1. Podsumowanie przebiegu
 
 | Wskaźnik | Wartość |
 |---|---|
-| Wymiary stoku | 400 m długości × 33.9 m śr. szerokości (13146 m²) |
-| Spadek wysokości | 1987.0 → 1828.7 m n.p.m. (ΔH = 158.3 m, kąt śr. 21.6°) |
-| Czas symulacji | 325 s (fale: 3/3) |
-| Narciarze na mecie | **54 / 54** (zaplanowano 54) |
-| Przepustowość | 10.0 narciarzy/min |
-| Mgła | 55% (tryb `zone`, min. widoczność 43.7 m) |
+| Wymiary stoku | 350 m długości × 48.0 m średniej szerokości (17150 m²) |
+| Spadek wysokości | 1950.0 → 1839.0 m n.p.m. (ΔH = 111.0 m, średni kąt 17.6°) |
+| Czas symulacji | 245.5 s (982 kroków po 0.25 s, fale: 4/4) |
+| Narciarze na mecie | **24 / 24** (zaplanowano 24) |
+| Przepustowość | 5.9 osób/min |
+| Mgła | 0% (rozkład `global`, minimalna widoczność 180.0 m) |
 
 ## 2. Prędkości i czasy zjazdu
 
-| Wielkość | Średnia | Mediana | Std | Min | P10 | P90 | Max |
+| Wielkość | Średnia | Mediana | Odchylenie | Min | P10 | P90 | Max |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Prędkość modelowa [km/h] | 34.5 | 32.2 | 13.5 | 0.0 | 20.5 | 51.9 | 63.3 |
-| Prędkość wzgl. podłoża [km/h] | 25.6 | 25.2 | 8.9 | 3.6 | 14.8 | 37.1 | 72.4 |
-| Czas zjazdu [s] | 63.4 | 59.5 | 13.0 | 43 | 49 | 84 | 92 |
+| Prędkość narciarzy [km/h] | 36.6 | 33.3 | 10.5 | 16.2 | 25.9 | 52.7 | 58.6 |
+| Prędkość względem podłoża [km/h] | 36.5 | 33.5 | 11.0 | 0.6 | 25.2 | 53.3 | 61.6 |
+| Czas zjazdu [s] | 34.8 | 32.1 | 8.4 | 23.8 | 25.1 | 46.9 | 50.0 |
 
 ## 3. Bezpieczeństwo i kolizje
 
-- **Czy wystąpiły kolizje:** TAK
-- **Kolizje między narciarzami:** 46 (85.2 na 100 narciarzy, 13.24 na 1000 osobo-s)
-- **Groźne wypadki (upadki):** 7 (zderzenia par z upadkiem: 7, uderzenia w przeszkody: 0)
-- **Uczestnicy kolizji:** 38 narciarzy (70.4%), z upadkiem: 12 (22.2%)
-- **Główny sektor kolizji:** 175–200 m (9 kolizji)
+- **Czy wystąpiły kolizje:** NIE
+- **Kolizje między narciarzami:** 0 (0.0 na 1000 narciarzy; bliskie minięcia: 0)
+- **Groźne wypadki (upadki):** 0 (zderzenia par z upadkiem: 0, uderzenia w przeszkody: 0)
+- **Uczestnicy kolizji:** 0 osób (0.0%), z upadkiem: 0 (0.0%)
+- **Główny sektor kolizji:** brak
 
 ## 4. Degradacja nawierzchni stoku
 
-| Metryka | Stan początkowy | Stan końcowy | Zmiana |
+| Wskaźnik nawierzchni | Stan początkowy | Stan końcowy | Zmiana |
 |---|---:|---:|---:|
-| Średnia pokrywa śnieżna S | 1.000 | 0.864 | -0.136 |
-| Powierzchnia oblodzona (I > 0.3) | 0.0% | 5.8% (764 m²) | +5.8 p.p. |
-| Powierzchnia muld (B > 0.2) | 0.0% | 17.6% (2314 m²) | +17.6 p.p. |
-| Łącznie zdegradowana trasa | 0.0% | 23.4% (3078 m²) | +23.4 p.p. |
+| Średnia pokrywa śnieżna S | 1.000 | 0.965 | -0.035 |
+| Powierzchnia oblodzona (I > 0.25) | 0.0% | 1.2% (205 m²) | +1.2 p.p. |
+| Powierzchnia muld i odsypów (B > 0.15) | 0.0% | 20.5% (3519 m²) | +20.5 p.p. |
+| Łącznie zdegradowana trasa | 0.0% | 21.7% (3724 m²) | +21.7 p.p. |
 
-- **Bilans śniegu:** zdarto `7160.9` jedn., zepchnięto pod narty `5370.7` jedn., poślizgi na lodzie: `23`.
-- **Najbardziej obciążone sektory:** ruch `175–200 m (śr. 8.9 przej./m²)`, lód `200–225 m (26.9% lodu)`, muldy `325–350 m (20.3% muld)`.
+- **Bilans śniegu:** zdarto `2713.4` jedn., zepchnięto pod narty `2116.5` jedn., uślizgi na lodzie: `1`.
+- **Najbardziej obciążone sektory:** ruch `150–175 m (śr. 0.7 przejazdów/m²)`, lód `175–200 m (3.0% lodu)`, muldy `225–250 m (25.2% muld)`.
 
 ## 5. Przebieg kolejnych fal narciarzy
 
-| Fala | Meta / Plan | Kroki [s] | Śr. v [km/h] | Śr. czas [s] | Kolizje | Upadki | Poślizgi | Lód po fali | Muldy po fali | Degradacja |
+| Fala | Meta / Plan | Przedział [s] | Śr. prędkość [km/h] | Śr. czas [s] | Kolizje | Upadki | Uślizgi | Lód po fali | Muldy po fali | Degradacja |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 18/18 | 1–98 | 37.6 | 61.1 | 19 | 4 | 0 | 0.4% | 14.2% | 14.6% |
-| 2 | 18/18 | 103–210 | 33.8 | 64.2 | 8 | 2 | 6 | 2.4% | 16.6% | 19.0% |
-| 3 | 18/18 | 215–325 | 32.2 | 64.8 | 19 | 8 | 17 | 5.8% | 17.6% | 23.4% |
+| 1 | 6/6 | 0–59 | 39.9 | 31.8 | 0 | 0 | 0 | 0.0% | 11.3% | 11.4% |
+| 2 | 6/6 | 63–118 | 37.2 | 34.1 | 0 | 0 | 0 | 0.2% | 16.1% | 16.3% |
+| 3 | 6/6 | 122–180 | 33.4 | 38.0 | 0 | 0 | 1 | 0.7% | 18.5% | 19.2% |
+| 4 | 6/6 | 184–246 | 36.6 | 35.1 | 0 | 0 | 0 | 1.2% | 20.5% | 21.7% |
 
-## 6. Podział wg umiejętności i stylów jazdy
+## 6. Podział według umiejętności i stylów jazdy
 
-| Grupa | Liczba | Ukończyli | Śr. v [km/h] | Max v [km/h] | Śr. czas [s] | Kolizje | Upadki | Poślizgi |
+| Grupa | Osoby | Ukończyli | Śr. prędkość [km/h] | Max [km/h] | Śr. czas [s] | Kolizje | Upadki | Uślizgi |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Początkujący | 16 | 16 | 24.2 | 40.2 | 79.7 | 28 | 5 | 9 |
-| Średniozaawansowany | 28 | 28 | 38.3 | 58.2 | 58.2 | 49 | 7 | 12 |
-| Ekspert | 10 | 10 | 47.6 | 63.3 | 51.6 | 15 | 2 | 2 |
-| Styl: Pług | 7 | 7 | 22.6 | 34.8 | 84.3 | 14 | 3 | 3 |
-| Styl: Standard | 8 | 8 | 37.9 | 54.8 | 60.9 | 13 | 1 | 3 |
-| Styl: Śmig | 9 | 9 | 39.3 | 63.2 | 55.8 | 16 | 3 | 2 |
-| Styl: Carving | 12 | 12 | 44.9 | 63.3 | 54.2 | 19 | 3 | 5 |
-| Styl: Snowboard | 18 | 18 | 31.1 | 63.2 | 66.2 | 30 | 4 | 10 |
+| Początkujący | 8 | 8 | 27.5 | 31.8 | 45.8 | 0 | 0 | 0 |
+| Średniozaawansowany | 11 | 11 | 41.2 | 53.4 | 31.1 | 0 | 0 | 1 |
+| Ekspert | 5 | 5 | 50.6 | 58.6 | 25.0 | 0 | 0 | 0 |
+| Styl: Pług | 6 | 6 | 27.5 | 31.8 | 45.7 | 0 | 0 | 0 |
+| Styl: Standard | 4 | 4 | 40.9 | 47.4 | 31.5 | 0 | 0 | 0 |
+| Styl: Śmig | 6 | 6 | 45.5 | 58.6 | 27.5 | 0 | 0 | 1 |
+| Styl: Carving | 4 | 4 | 46.4 | 58.3 | 28.1 | 0 | 0 | 0 |
+| Styl: Snowboard | 4 | 4 | 32.7 | 44.2 | 39.2 | 0 | 0 | 0 |

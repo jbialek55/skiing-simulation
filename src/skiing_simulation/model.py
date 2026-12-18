@@ -6,7 +6,7 @@ Kolejność operacji w pojedynczym kroku czasowym Δt (domyślnie 0.25 s):
   3. Faza ruchu: ciągłe przesunięcie (x, y) ∈ ℝ², ślad degradacji stoku i aktualizacja prędkości.
   4. Detekcja zderzeń z przeszkodami stałymi (test przecięcia odcinka z kołem przeszkody).
   5. Detekcja kolizji oraz bliskich minięć między narciarzami (minimalna odległość w czasie ciągłym τ ∈ [0, 1]).
-  6. Obsługa mecie, zamknięcie ukończonych fal oraz zapis historii telemetrycznej.
+  6. Obsługa mety, zamknięcie ukończonych fal oraz zapis historii telemetrycznej.
 """
 
 from __future__ import annotations
