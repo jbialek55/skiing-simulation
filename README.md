@@ -102,7 +102,7 @@ Interfejs w granatowo-turkusowej stylistyce zaprojektowano tak, aby główny ekr
 
 2. **Lewy panel boczny (wygodne suwaki najważniejszych parametrów)**:
    - **Geometria stoku**: wybór szablonu trasy, suwaki długości stoku [m], szerokości trasy [m] oraz średniego nachylenia [°].
-   - **Rozwijana sekcja `✏ Edytuj kształt i przeszkody na mapie ▾`**: pozwala jednym kliknięciem na mapie stoku zwężać lub poszerzać krawędzie trasy (LPM ustawia szerokość w danym miejscu, PPM usuwa punkt), wstawić symetryczne przewężenie przyciskiem **`+ Wstaw wąskie gardło...`**, albo dodawać/usuwać przeszkody stałe, plamy lodu i pola muld.
+   - **Rozwijana sekcja `✏ Edytuj kształt i przeszkody na mapie ▾`**: pozwala jednym kliknięciem lub przeciągnięciem myszką na mapie stoku **niesymetrycznie kształtować wybraną krawędź trasy** (kliknięcie po lewej stronie osi modyfikuje wyłącznie lewą krawędź, kliknięcie po prawej stronie – wyłącznie prawą krawędź; PPM usuwa punkt po klikniętej stronie), wstawić przewężenie przyciskiem **`+ Wstaw wąskie gardło...`**, albo dodawać/usuwać przeszkody stałe, plamy lodu i pola muld.
    - **Fala narciarzy i ruch**: suwaki liczby narciarzy w fali ($X$), czasu wypuszczania [s], tempa animacji oraz przełącznik **`Pauza po zjeździe każdej fali`**.
    - **Pogoda i degradacja śniegu**: suwaki gęstości mgły [0–100%], strefy mgły, tempa degradacji stoku oraz przycisk **`🚜 Ratrakuj śnieg`**.
    - **`⚙ Zaawansowana kalibracja i pliki JSON...`**: otwiera dedykowane okno ze wszystkimi współczynnikami matematycznymi modelu pogrupowanymi w zakładki, tabelami punktów kontrolnych, polem pełnego opisu wybranego parametru oraz zapisem/odczytem plików JSON.
@@ -144,7 +144,7 @@ skiing-simulation/
 ### 5.1. Reprezentacja stoku 2.5D, krawędzie, wąskie gardła i przeszkody
 
 - **Siatka nawierzchni i ciągła przestrzeń ruchu**: stan śniegu, lodu, mgły i wysokości przechowywany jest na regularnej siatce komórek $1\text{ m} \times 1\text{ m}$ o wymiarach `width` $\times$ `length` ($y = 0$ na szczycie, $y = L-1$ na mecie), natomiast położenia $(x, y) \in \mathbb{R}^2$ oraz wektory prędkości $(v_x, v_y)$ narciarzy są **ciągłe** i aktualizowane z krokiem $\Delta t = 0.25\text{ s}$, co eliminuje schodkowe załamania dyskretyzacji.
-- **Granice trasy**: z punktów kontrolnych $(p_i, w_i, \delta_i)$ metodą interpolacji monotonicznej **PCHIP** (`border_smooth = True`) lub liniowej wyznaczane są ciągłe granice $x_{\text{lewa}}(y)$ oraz $x_{\text{prawa}}(y)$. Lokalnie mniejsza szerokość $w_i$ definiuje **wąskie gardło**.
+- **Granice trasy (symetryczne i niesymetryczne)**: lewa granica $x_{\text{lewa}}(y)$ oraz prawa granica $x_{\text{prawa}}(y)$ są interpolowane **niezależnie od siebie** metodą monotoniczną **PCHIP** (`border_smooth = True`) lub liniowo – z punktów profilu $(p_i, w_i, \delta_i)$ albo z niezależnych list punktów lewej i prawej krawędzi (`left_border_points`, `right_border_points`). Dzięki temu przesunięcie jednej strony trasy nie deformuje przeciwnej krawędzi. Lokalnie mniejszy odstęp $x_{\text{prawa}}(y) - x_{\text{lewa}}(y)$ tworzy **wąskie gardło**.
 - **Profil wysokościowy**: z punktów kąta nachylenia $(p_j, \alpha_j)$ obliczany jest lokalny kąt $\alpha(y) \in [0^\circ, 60^\circ]$ oraz wysokość $h(y) = h_0 - \sum_{k < y}\tan\alpha(k)$.
 - **Strefy buforowe**: w pasie o szerokości `buffer_r` od granic trasy oraz od przeszkód stałych o promieniu $r_{\text{obs}}$ bazowa dostępność terenu maleje liniowo zgodnie z $p_c = \text{clip}(d / r_{\text{bufor}}, 0, 1)$, osiągając $p_c = 0$ poza trasą i wewnątrz przeszkód.
 
@@ -193,9 +193,9 @@ uzupełnionym o:
 
 ### 5.7. Dynamiczna degradacja stoku (lód w śladzie i spychanie śniegu pod narty)
 
-Przejazd odcinkiem $P_0 \to P_1$ o intensywności krawędziowania $q = (v / v_{\text{ref}})(w_{\text{base}} + w_{\text{edge}}|\Delta x|/\Delta y)$ (z kompensacją kroku $\Delta s / (\Delta s + \frac{4}{3}r_{\text{scrape}})$ zapewniającą niezmienniczość zużycia względem $\Delta t$):
-1. **Ściera pokrywę śnieżną $S$** w pasie o promieniu `scrape_radius`, a po spadku $S < S^*$ (`ice_threshold`) wyślizguje w miejscu przejazdu **lód** ($I \in [0, 1]$).
-2. **Spycha ułamek `push_fraction` zdartego śniegu pod nartę** wzdłuż jednostkowej normalnej skierowanej zawsze w dół stoku $\hat{n}_{\text{dół}} = (-\text{sgn}(\Delta x)\frac{\Delta y}{\Delta s},\, \frac{|\Delta x|}{\Delta s})$ oraz przesunięcia grawitacyjnego `push_down`, budując poniżej linii skrętów odsypy i **muldy** ($S > 1 \implies B = \text{clip}((S-1)/(S_{\text{pełna}}-1), 0, 1)$).
+Przejazd odcinkiem $P_0 \to P_1$ o intensywności krawędziowania $q = (v / v_{\text{ref}})(w_{\text{base}} + w_{\text{edge}}|\Delta x|/\Delta y)$ (z kompensacją kroku $\Delta s / (\Delta s + \frac{4}{3}r_{\text{scrape}})$ zapewniającą niezmienniczość zużycia względem $\Delta t$) działa **kumulatywnie i progowo** – pojedynczy przejazd pozostawia jedynie minimalny ślad na śniegu ($B = 0, I = 0$), a wyraźna degradacja wyłania się dopiero w miejscach wielokrotnie eksploatowanych przez kolejnych narciarzy:
+1. **Ściera pokrywę śnieżną $S$** w pasie o promieniu `scrape_radius`; dopiero gdy wskutek wielu przejazdów tym samym korytarzem $S$ spadnie poniżej progu $S^* =$ `ice_threshold` ($0.78$), w miejscu przejazdu zaczyna wyślizgiwać się **lód** ($I \in [0, 1]$).
+2. **Spycha ułamek `push_fraction` zdartego śniegu pod nartę** wzdłuż jednostkowej normalnej skierowanej zawsze w dół stoku $\hat{n}_{\text{dół}} = (-\text{sgn}(\Delta x)\frac{\Delta y}{\Delta s},\, \frac{|\Delta x|}{\Delta s})$ oraz przesunięcia grawitacyjnego `push_down`. Dopiero gdy skumulowany odsyp przekroczy próg $S_m =$ `mogul_threshold` ($1.09$), tworzą się wyczuwalne **muldy** ($B = \text{clip}((S - S_m)/(S_{\text{pełna}} - S_m), 0, 1)$).
 
 ### 5.8. Ciągła detekcja kolizji, bliskich minięć oraz upadków
 
@@ -224,6 +224,8 @@ Wszystkie parametry znajdują się w pliku [`src/skiing_simulation/config.py`](s
 | `edge_noise_amp` | Nieregularność krawędzi | 0 | 0 – 6 | m | Amplituda naturalnego pofalowania bocznych granic trasy (0 oznacza idealnie gładką granicę). |
 | `edge_noise_wavelength` | Długość fali nieregularności | 35 | 5 – 300 | m | Okres przestrzenny pofalowania krawędzi trasy – mniejsza wartość daje bardziej poszarpany brzeg. |
 | `border_points` | Profil szerokości trasy | `[[0, 48, 0], [0.5, 48, 0], [1, 48, 0]]` | lista punktów | m | Punkty kontrolne granic trasy: pozycja wzdłuż stoku (0–1), szerokość korytarza [m] oraz przesunięcie środka [m]. |
+| `left_border_points` | Punkty lewej krawędzi | `[]` | lista `[poz, x_lewa]` | m | Opcjonalne niezależne punkty lewej granicy trasy (do niesymetrycznego modelowania krawędzi). |
+| `right_border_points` | Punkty prawej krawędzi | `[]` | lista `[poz, x_prawa]` | m | Opcjonalne niezależne punkty prawej granicy trasy (do niesymetrycznego modelowania krawędzi). |
 | `inclination_points` | Profil nachylenia stoku | `[[0, 19.5], [0.5, 18], [1, 15]]` | $0^\circ\text{–}60^\circ$ | ° | Punkty kontrolne kąta nachylenia stoku w stopniach. |
 | `obstacles` | Przeszkody stałe | `[]` (brak) | lista obiektów | m | Okrągłe przeszkody stałe na stoku: `{x, y, r, label}`. |
 | `ice_patches` | Startowe plamy lodu | `[]` (brak) | lista obiektów | m | Eliptyczne strefy oblodzenia przed pierwszym zjazdem: `{x, y, rx, ry, intensity}`. |
@@ -318,16 +320,17 @@ Wszystkie parametry znajdują się w pliku [`src/skiing_simulation/config.py`](s
 |---|---|---|---|---|---|
 | `enabled` | Degradacja włączona | True | True / False | — | Włącza ścieranie i spychanie śniegu przez narciarzy. |
 | `update_mode` | Tryb aktualizacji stoku | continuous | continuous / after_wave | — | Aktualizacja na bieżąco w każdym kroku lub po zjeździe całej fali. |
-| `scrape_rate` | Intensywność ścierania $k_s$ | 0.34 | 0 – 2.5 | — | Główny mnożnik ilości zdzieranego śniegu. |
+| `scrape_rate` | Intensywność ścierania $k_s$ | 0.145 | 0 – 2.5 | — | Ilość śniegu zdzierana na pojedynczy przejazd (skalibrowana pod wielokrotną eksploatację). |
 | `scrape_radius` | Promień pasa ścierania | 1.8 | 0.5 – 5 | m | Szerokość śladu ścierania wokół toru nart. |
 | `speed_ref` | Prędkość odniesienia | 12 | 2 – 40 | m/s | Prędkość referencyjna w równaniu nacisku nart na śnieg. |
-| `base_wear` / `edge_wear` | Zużycie bazowe / krawędziowaniem | 0.28 / 0.75 | 0 – 2.5 | — | Składnik ślizgowy oraz składnik proporcjonalny do $|\Delta x|/\Delta y$. |
+| `base_wear` / `edge_wear` | Zużycie bazowe / krawędziowaniem | 0.25 / 0.65 | 0 – 2.5 | — | Składnik ślizgowy oraz składnik proporcjonalny do $|\Delta x|/\Delta y$. |
 | `push_fraction` | Udział spychanego śniegu | 0.78 | 0 – 1 | — | Część zdartego śniegu spychana pod krawędź narty. |
 | `push_offset` / `push_down` | Wektor spychania śniegu | 2.1 / 0.8 | 0 – 8 | m | Przesunięcie prostopadłe w dół pod nartę oraz opad wzdłuż stoku. |
 | `push_radius` | Szerokość odsypu (muldy) | 1.9 | 0.5 – 5 | m | Promień strefy odkładania zepchniętego śniegu. |
-| `ice_threshold` / `ice_rate` | Próg $S^*$ i tempo narastania lodu | 0.88 / 0.58 | — | Poziom wytarcia śniegu odsłaniający lód oraz szybkość polerowania lodu. |
+| `ice_threshold` / `ice_rate` | Próg $S^*$ i tempo narastania lodu | 0.78 / 1.05 | — | Poziom wytarcia śniegu odsłaniający lód oraz szybkość polerowania lodu. |
 | `ice_cover_by_snow` | Zasypywanie lodu śniegiem | 1.6 | 0 – 20 | — | Redukcja oblodzenia po przykryciu świeżym odsypem śnieżnym. |
-| `pile_full` / `snow_max` | Pełna mulda / maks. pokrywa | 1.52 / 2.4 | — | Poziom $S$ dający $B=1.0$ oraz maksymalna grubość pokrywy śnieżnej. |
+| `mogul_threshold` | Próg formowania muld $S_m$ | 1.09 | 1.01 – 1.8 | — | Poziom nagromadzenia śniegu powyżej $1.0$, od którego zaczynają tworzyć się muldy. |
+| `pile_full` / `snow_max` | Pełna mulda / maks. pokrywa | 1.42 / 2.4 | — | Poziom $S$ dający $B=1.0$ oraz maksymalna grubość pokrywy śnieżnej. |
 
 #### Unikanie i detekcja kolizji (`collision`)
 

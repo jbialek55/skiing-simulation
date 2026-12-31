@@ -45,13 +45,21 @@ class TestSkiSimulation(unittest.TestCase):
         self.assertIn("`heading_inertia`", tables)
         self.assertIn("`max_turn_angle_deg`", tables)
 
-    def test_presets_and_bottleneck_geometry(self) -> None:
+    def test_presets_and_asymmetric_borders(self) -> None:
         for name in SLOPE_PRESETS:
             sc = preset_slope(name)
             slope = Slope(sc)
             self.assertEqual(slope.length, sc.length)
             self.assertEqual(slope.width, sc.width)
             self.assertTrue(np.all(slope.right_f > slope.left_f))
+
+        # Niesymetryczna modyfikacja wyłącznie lewej krawędzi nie zmienia prawej krawędzi
+        asym = SimConfig().slope
+        asym.left_border_points = [[0.0, 6.0], [0.5, 25.0], [1.0, 6.0]]
+        asym.right_border_points = [[0.0, 54.0], [0.5, 54.0], [1.0, 54.0]]
+        sl_asym = Slope(asym)
+        self.assertTrue(np.allclose(sl_asym.right_f, 54.0))
+        self.assertAlmostEqual(float(sl_asym.left_f[sl_asym.length // 2]), 25.0, delta=0.25)
 
         bn = Slope(preset_slope("Wąskie gardło"))
         mid_w = bn.trail_width[bn.length // 2]
@@ -80,19 +88,26 @@ class TestSkiSimulation(unittest.TestCase):
             # Średnia zmiana kąta między podkrokami 0.25 s musi być bardzo mała (< 6°)
             self.assertLess(float(np.mean(d_angles)), 6.0)
 
-    def test_degradation_pushes_snow_downslope_and_exposes_ice(self) -> None:
+    def test_single_pass_clean_vs_multipass_degradation(self) -> None:
         cfg = SimConfig()
         slope = Slope(cfg.slope, cfg.fog, cfg.degradation, seed=1)
 
-        for _ in range(12):
+        # Pojedynczy przejazd nie tworzy ani muld, ani lodu
+        slope.record_skier_action(22.0, 40.0, 30.0, 50.0, v=12.0, turn_type="right")
+        dm_single = slope.degradation_metrics()
+        self.assertEqual(dm_single["iced_area_pct"], 0.0)
+        self.assertEqual(dm_single["mogul_area_pct"], 0.0)
+
+        # Dopiero wielokrotna eksploatacja tego samego miejsca odsłania lód i usypuje muldy pod torem
+        for _ in range(15):
             slope.record_skier_action(22.0, 40.0, 30.0, 50.0, v=13.0, turn_type="right")
 
-        self.assertLess(slope.snow[45, 26], 0.70)
-        self.assertGreater(slope.ice[45, 26], 0.15)
+        self.assertLess(slope.snow[45, 26], 0.65)
+        self.assertGreater(slope.ice[45, 26], 0.25)
 
         pushed_zone = slope.snow[46:53, 21:26]
         uphill_zone = slope.snow[39:44, 27:32]
-        self.assertGreater(float(pushed_zone.max()), 1.08)
+        self.assertGreater(float(pushed_zone.max()), cfg.degradation.mogul_threshold + 0.08)
         self.assertLessEqual(float(uphill_zone.max()), 1.001)
 
     def test_after_wave_degradation_mode(self) -> None:
@@ -139,9 +154,10 @@ class TestSkiSimulation(unittest.TestCase):
 
     def test_determinism_report_and_visuals(self) -> None:
         cfg = SimConfig()
+        cfg.slope = preset_slope("Wąskie gardło")
         cfg.population.auto_waves = True
-        cfg.population.max_waves = 2
-        cfg.population.skiers_per_wave = 6
+        cfg.population.max_waves = 3
+        cfg.population.skiers_per_wave = 8
         cfg.population.wave_duration = 12
         cfg.simulation.seed = 77
 
@@ -152,10 +168,10 @@ class TestSkiSimulation(unittest.TestCase):
 
         s1 = compute_statistics(m1)
         s2 = compute_statistics(m2)
-        self.assertEqual(s1["finished_skiers"], 12)
+        self.assertEqual(s1["finished_skiers"], 24)
         self.assertEqual(s1["total_steps"], s2["total_steps"])
         self.assertAlmostEqual(s1["average_speed_kmh"], s2["average_speed_kmh"], places=6)
-        self.assertGreater(s1["by_wave"][1]["degraded_end_pct"], s1["by_wave"][0]["degraded_end_pct"])
+        self.assertGreater(s1["by_wave"][2]["degraded_end_pct"], s1["by_wave"][0]["degraded_end_pct"])
 
         txt = format_report_text(s1)
         md = format_report_markdown(s1)

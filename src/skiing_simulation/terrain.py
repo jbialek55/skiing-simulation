@@ -104,8 +104,22 @@ class Slope:
 
     def _build_borders(self, rng: np.random.Generator) -> None:
         pts = np.array([list(p) + [0.0] * (3 - len(p)) for p in self.cfg.border_points], dtype=float)
-        widths = np.maximum(4.0, self._interp(pts, 1, self.cfg.border_smooth))
-        offsets = self._interp(pts, 2, self.cfg.border_smooth)
+        half_w = 0.5 * np.maximum(4.0, pts[:, 1])
+        centers = self.width / 2.0 + pts[:, 2]
+
+        if self.cfg.left_border_points:
+            l_pts = np.array(self.cfg.left_border_points, dtype=float)
+        else:
+            l_pts = np.column_stack([pts[:, 0], centers - half_w])
+
+        if self.cfg.right_border_points:
+            r_pts = np.array(self.cfg.right_border_points, dtype=float)
+        else:
+            r_pts = np.column_stack([pts[:, 0], centers + half_w])
+
+        raw_left = self._interp(l_pts, 1, self.cfg.border_smooth)
+        raw_right = self._interp(r_pts, 1, self.cfg.border_smooth)
+
         y = np.arange(self.length, dtype=float)
         amp = float(self.cfg.edge_noise_amp)
         if amp > 0.0:
@@ -115,9 +129,9 @@ class Slope:
             noise_r = amp * (0.65 * np.sin(2 * np.pi * y / lam + ph[2]) + 0.35 * np.sin(2 * np.pi * y / (0.43 * lam) + ph[3]))
         else:
             noise_l = noise_r = np.zeros(self.length)
-        center = self.width / 2.0 + offsets
-        self.left_f = np.clip(center - widths / 2.0 + noise_l, 0.5, self.width - 4.5)
-        self.right_f = np.clip(center + widths / 2.0 + noise_r, self.left_f + 4.0, self.width - 0.5)
+
+        self.left_f = np.clip(raw_left + noise_l, 0.5, self.width - 4.5)
+        self.right_f = np.clip(raw_right + noise_r, self.left_f + 4.0, self.width - 0.5)
         self.left = np.clip(np.round(self.left_f), 0, self.width - 3).astype(int)
         self.right = np.clip(np.round(self.right_f), self.left + 2, self.width - 1).astype(int)
         self.trail_width = (self.right_f - self.left_f).astype(float)
@@ -204,7 +218,8 @@ class Slope:
             return
         dsq = ((X - center_x) / max(0.1, radius_x)) ** 2 + ((Y - center_y) / max(0.1, radius_y)) ** 2
         rough = np.where(dsq <= 1.0, max_roughness * (1.0 - dsq), 0.0) * self.trail_mask[sy, sx]
-        target = 1.0 + rough * (self.deg.pile_full - 1.0)
+        m_thr = self.deg.mogul_threshold
+        target = np.where(rough > 0.0, m_thr + rough * max(0.05, self.deg.pile_full - m_thr), 1.0)
         self.snow[sy, sx] = np.maximum(self.snow[sy, sx], target)
 
     # ------------------------------------------------------------------
@@ -214,7 +229,8 @@ class Slope:
         return int(min(max(round(x), 0), self.width - 1)), int(min(max(round(y), 0), self.length - 1))
 
     def roughness_of(self, snow: np.ndarray | float) -> np.ndarray | float:
-        return np.clip((snow - 1.0) / max(0.05, self.deg.pile_full - 1.0), 0.0, 1.0)
+        m_thr = self.deg.mogul_threshold
+        return np.clip((snow - m_thr) / max(0.05, self.deg.pile_full - m_thr), 0.0, 1.0)
 
     @property
     def moguls_map(self) -> np.ndarray:

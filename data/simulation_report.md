@@ -6,18 +6,18 @@
 |---|---|
 | Wymiary stoku | 350 m długości × 48.0 m średniej szerokości (17150 m²) |
 | Spadek wysokości | 1950.0 → 1839.0 m n.p.m. (ΔH = 111.0 m, średni kąt 17.6°) |
-| Czas symulacji | 245.5 s (982 kroków po 0.25 s, fale: 4/4) |
-| Narciarze na mecie | **24 / 24** (zaplanowano 24) |
-| Przepustowość | 5.9 osób/min |
+| Czas symulacji | 369.2 s (1477 kroków po 0.25 s, fale: 6/6) |
+| Narciarze na mecie | **36 / 36** (zaplanowano 36) |
+| Przepustowość | 5.8 osób/min |
 | Mgła | 0% (rozkład `global`, minimalna widoczność 180.0 m) |
 
 ## 2. Prędkości i czasy zjazdu
 
 | Wielkość | Średnia | Mediana | Odchylenie | Min | P10 | P90 | Max |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Prędkość narciarzy [km/h] | 36.6 | 33.3 | 10.5 | 16.2 | 25.9 | 52.7 | 58.6 |
-| Prędkość względem podłoża [km/h] | 36.5 | 33.5 | 11.0 | 0.6 | 25.2 | 53.3 | 61.6 |
-| Czas zjazdu [s] | 34.8 | 32.1 | 8.4 | 23.8 | 25.1 | 46.9 | 50.0 |
+| Prędkość narciarzy [km/h] | 38.9 | 40.3 | 11.4 | 16.2 | 26.8 | 55.8 | 59.8 |
+| Prędkość względem podłoża [km/h] | 38.7 | 39.1 | 12.0 | 0.6 | 25.8 | 56.1 | 62.8 |
+| Czas zjazdu [s] | 32.8 | 29.8 | 8.3 | 23.8 | 24.5 | 46.4 | 48.0 |
 
 ## 3. Bezpieczeństwo i kolizje
 
@@ -31,32 +31,34 @@
 
 | Wskaźnik nawierzchni | Stan początkowy | Stan końcowy | Zmiana |
 |---|---:|---:|---:|
-| Średnia pokrywa śnieżna S | 1.000 | 0.965 | -0.035 |
-| Powierzchnia oblodzona (I > 0.25) | 0.0% | 1.2% (205 m²) | +1.2 p.p. |
-| Powierzchnia muld i odsypów (B > 0.15) | 0.0% | 20.5% (3519 m²) | +20.5 p.p. |
-| Łącznie zdegradowana trasa | 0.0% | 21.7% (3724 m²) | +21.7 p.p. |
+| Średnia pokrywa śnieżna S | 1.000 | 0.978 | -0.022 |
+| Powierzchnia oblodzona (I > 0.25) | 0.0% | 0.1% (20 m²) | +0.1 p.p. |
+| Powierzchnia muld i odsypów (B > 0.15) | 0.0% | 2.9% (494 m²) | +2.9 p.p. |
+| Łącznie zdegradowana trasa | 0.0% | 3.0% (514 m²) | +3.0 p.p. |
 
-- **Bilans śniegu:** zdarto `2713.4` jedn., zepchnięto pod narty `2116.5` jedn., uślizgi na lodzie: `1`.
-- **Najbardziej obciążone sektory:** ruch `150–175 m (śr. 0.7 przejazdów/m²)`, lód `175–200 m (3.0% lodu)`, muldy `225–250 m (25.2% muld)`.
+- **Bilans śniegu:** zdarto `1676.5` jedn., zepchnięto pod narty `1307.6` jedn., uślizgi na lodzie: `0`.
+- **Najbardziej obciążone sektory:** ruch `75–100 m (śr. 1.1 przejazdów/m²)`, lód `100–125 m (0.5% lodu)`, muldy `125–150 m (5.1% muld)`.
 
 ## 5. Przebieg kolejnych fal narciarzy
 
 | Fala | Meta / Plan | Przedział [s] | Śr. prędkość [km/h] | Śr. czas [s] | Kolizje | Upadki | Uślizgi | Lód po fali | Muldy po fali | Degradacja |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 6/6 | 0–59 | 39.9 | 31.8 | 0 | 0 | 0 | 0.0% | 11.3% | 11.4% |
-| 2 | 6/6 | 63–118 | 37.2 | 34.1 | 0 | 0 | 0 | 0.2% | 16.1% | 16.3% |
-| 3 | 6/6 | 122–180 | 33.4 | 38.0 | 0 | 0 | 1 | 0.7% | 18.5% | 19.2% |
-| 4 | 6/6 | 184–246 | 36.6 | 35.1 | 0 | 0 | 0 | 1.2% | 20.5% | 21.7% |
+| 1 | 6/6 | 0–59 | 39.9 | 31.8 | 0 | 0 | 0 | 0.0% | 0.0% | 0.0% |
+| 2 | 6/6 | 63–118 | 37.6 | 33.9 | 0 | 0 | 0 | 0.0% | 0.2% | 0.2% |
+| 3 | 6/6 | 122–190 | 32.6 | 38.7 | 0 | 0 | 0 | 0.0% | 0.5% | 0.5% |
+| 4 | 6/6 | 194–244 | 41.7 | 30.9 | 0 | 0 | 0 | 0.0% | 1.0% | 1.0% |
+| 5 | 6/6 | 248–314 | 42.9 | 30.0 | 0 | 0 | 0 | 0.0% | 2.1% | 2.1% |
+| 6 | 6/6 | 318–369 | 40.3 | 31.5 | 0 | 0 | 0 | 0.1% | 2.9% | 3.0% |
 
 ## 6. Podział według umiejętności i stylów jazdy
 
 | Grupa | Osoby | Ukończyli | Śr. prędkość [km/h] | Max [km/h] | Śr. czas [s] | Kolizje | Upadki | Uślizgi |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Początkujący | 8 | 8 | 27.5 | 31.8 | 45.8 | 0 | 0 | 0 |
-| Średniozaawansowany | 11 | 11 | 41.2 | 53.4 | 31.1 | 0 | 0 | 1 |
-| Ekspert | 5 | 5 | 50.6 | 58.6 | 25.0 | 0 | 0 | 0 |
-| Styl: Pług | 6 | 6 | 27.5 | 31.8 | 45.7 | 0 | 0 | 0 |
-| Styl: Standard | 4 | 4 | 40.9 | 47.4 | 31.5 | 0 | 0 | 0 |
-| Styl: Śmig | 6 | 6 | 45.5 | 58.6 | 27.5 | 0 | 0 | 1 |
-| Styl: Carving | 4 | 4 | 46.4 | 58.3 | 28.1 | 0 | 0 | 0 |
-| Styl: Snowboard | 4 | 4 | 32.7 | 44.2 | 39.2 | 0 | 0 | 0 |
+| Początkujący | 11 | 11 | 28.3 | 31.8 | 44.8 | 0 | 0 | 0 |
+| Średniozaawansowany | 11 | 11 | 42.2 | 50.3 | 30.0 | 0 | 0 | 0 |
+| Ekspert | 14 | 14 | 50.3 | 59.8 | 25.6 | 0 | 0 | 0 |
+| Styl: Pług | 6 | 6 | 28.2 | 31.8 | 44.8 | 0 | 0 | 0 |
+| Styl: Standard | 4 | 4 | 43.6 | 50.3 | 29.6 | 0 | 0 | 0 |
+| Styl: Śmig | 10 | 10 | 45.6 | 59.8 | 27.3 | 0 | 0 | 0 |
+| Styl: Carving | 9 | 9 | 49.9 | 58.0 | 26.3 | 0 | 0 | 0 |
+| Styl: Snowboard | 7 | 7 | 31.3 | 45.9 | 40.7 | 0 | 0 | 0 |

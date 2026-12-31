@@ -71,14 +71,15 @@ def build_surface_rgb(
 
     rgb = np.ones((terrain.length, terrain.width, 3), dtype=float) * np.array([0.973, 0.980, 0.992])
 
-    worn = np.clip((1.0 - snow_arr) / max(0.05, 1.0 - terrain.deg.ice_threshold), 0.0, 1.0)[:, :, None]
-    rgb = rgb * (1.0 - 0.18 * worn) + np.array([0.76, 0.88, 0.96]) * (0.18 * worn)
+    # Bardzo subtelny ślad nart na lekko przetartym śniegu (pojedynczy przejazd nie barwi stoku)
+    worn = np.clip((0.92 - snow_arr) / max(0.08, 0.92 - terrain.deg.ice_threshold), 0.0, 1.0)[:, :, None]
+    rgb = rgb * (1.0 - 0.12 * worn) + np.array([0.80, 0.90, 0.97]) * (0.12 * worn)
 
-    ice_3d = np.clip(ice_arr, 0.0, 1.0)[:, :, None]
-    rgb = rgb * (1.0 - 0.85 * ice_3d) + np.array([0.01, 0.52, 0.78]) * (0.85 * ice_3d)
+    ice_3d = (np.clip(ice_arr, 0.0, 1.0) ** 1.1)[:, :, None]
+    rgb = rgb * (1.0 - 0.86 * ice_3d) + np.array([0.01, 0.52, 0.78]) * (0.86 * ice_3d)
 
-    mog_3d = np.clip(rough_arr, 0.0, 1.0)[:, :, None]
-    rgb = rgb * (1.0 - 0.80 * mog_3d) + np.array([0.88, 0.45, 0.06]) * (0.80 * mog_3d)
+    mog_3d = (np.clip(rough_arr, 0.0, 1.0) ** 1.15)[:, :, None]
+    rgb = rgb * (1.0 - 0.82 * mog_3d) + np.array([0.88, 0.45, 0.06]) * (0.82 * mog_3d)
 
     rgb[~terrain.trail_mask] = np.array([0.071, 0.122, 0.220])
     return np.clip(rgb, 0.0, 1.0)

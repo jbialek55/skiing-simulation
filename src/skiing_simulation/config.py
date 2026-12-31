@@ -157,6 +157,20 @@ class SlopeConfig:
         help="Punkty kontrolne granic trasy: pozycja wzdłuż stoku (0 = start, 1 = meta), szerokość korytarza w metrach "
              "oraz przesunięcie osi trasy względem środka siatki. Mniejsza szerokość tworzy wąskie gardło.",
     )
+    left_border_points: List[List[float]] = param(
+        kind="points",
+        factory=list,
+        label="Niezależne punkty lewej krawędzi",
+        columns=["pozycja (0–1)", "x_lewa [m]"],
+        help="Opcjonalne niezależne punkty kontrolne lewej granicy trasy (do niesymetrycznego kształtowania krawędzi).",
+    )
+    right_border_points: List[List[float]] = param(
+        kind="points",
+        factory=list,
+        label="Niezależne punkty prawej krawędzi",
+        columns=["pozycja (0–1)", "x_prawa [m]"],
+        help="Opcjonalne niezależne punkty kontrolne prawej granicy trasy (do niesymetrycznego kształtowania krawędzi).",
+    )
     inclination_points: List[List[float]] = param(
         kind="points",
         factory=lambda: [[0.0, 19.5], [0.5, 18.0], [1.0, 15.0]],
@@ -777,11 +791,11 @@ class DegradationConfig:
         help="continuous – ślady aktualizują stok na bieżąco w każdym kroku; after_wave – aktualizacja następuje po zjeździe całej fali.",
     )
     scrape_rate: float = param(
-        0.34,
+        0.145,
         "Intensywność ścierania śniegu k_s",
         lo=0.0,
         hi=2.5,
-        help="Ilość śniegu zdzierana w osi przejazdu nart (główny mnożnik tempa degradacji stoku).",
+        help="Ilość śniegu zdzierana w osi pojedynczego przejazdu nart – dobrana tak, by degradacja powstawała dopiero po wielu przejazdach.",
     )
     scrape_radius: float = param(
         1.8,
@@ -800,14 +814,14 @@ class DegradationConfig:
         help="Prędkość referencyjna skalująca siłę nacisku nart na podłoże.",
     )
     base_wear: float = param(
-        0.28,
+        0.25,
         "Zużycie przy jeździe na wprost",
         lo=0.0,
         hi=2.0,
         help="Bazowe ścieranie śniegu wynikające z samego ślizgu nart.",
     )
     edge_wear: float = param(
-        0.75,
+        0.65,
         "Zużycie przy krawędziowaniu w skręcie",
         lo=0.0,
         hi=2.5,
@@ -845,18 +859,18 @@ class DegradationConfig:
         help="Promień strefy, w której gromadzi się śnieg zepchnięty spod nart.",
     )
     ice_threshold: float = param(
-        0.88,
+        0.78,
         "Próg odsłonięcia lodu S*",
         lo=0.1,
         hi=0.98,
-        help="Poziom wytarcia pokrywy śnieżnej S (startowo 1.0), poniżej którego w miejscu przejazdu zaczyna pojawiać się lód.",
+        help="Poziom wytarcia pokrywy śnieżnej S (startowo 1.0), poniżej którego w intensywnie eksploatowanym miejscu wyłania się lód.",
     )
     ice_rate: float = param(
-        0.58,
+        1.05,
         "Tempo narastania lodu",
         lo=0.0,
         hi=2.5,
-        help="Szybkość wyślizgiwania lodu w miejscach o wytartej pokrywie śnieżnej.",
+        help="Szybkość wyślizgiwania lodu po przekroczeniu progu wytarcia pokrywy śnieżnej.",
     )
     ice_cover_by_snow: float = param(
         1.6,
@@ -865,8 +879,15 @@ class DegradationConfig:
         hi=20.0,
         help="Stopień przykrywania istniejącego lodu przez śnieg zepchnięty z wyższych partii skrętu.",
     )
+    mogul_threshold: float = param(
+        1.09,
+        "Próg formowania muld S_m",
+        lo=1.01,
+        hi=1.80,
+        help="Grubość pokrywy śnieżnej S powyżej 1.0, od której wielokrotnie spychany w to samo miejsce śnieg tworzy muldy.",
+    )
     pile_full: float = param(
-        1.52,
+        1.42,
         "Wysokość pełnej muldy",
         lo=1.05,
         hi=4.0,
@@ -1329,6 +1350,8 @@ class SimConfig:
             c.obstacle_recovery_max = c.obstacle_recovery_min
         if c.near_miss_distance < c.contact_distance:
             c.near_miss_distance = c.contact_distance + 0.5
+        if self.degradation.pile_full <= self.degradation.mogul_threshold + 0.05:
+            self.degradation.pile_full = round(self.degradation.mogul_threshold + 0.25, 2)
         if self.fog.zone_end < self.fog.zone_start:
             self.fog.zone_start, self.fog.zone_end = self.fog.zone_end, self.fog.zone_start
         return warnings

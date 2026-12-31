@@ -461,6 +461,8 @@ class SkiSimulationApp:
         self.is_running = False
         self._after_id: Optional[str] = None
         self._draw_tools_open = False
+        self._dragging_border_side: Optional[str] = None
+        self._dragging_border_idx: Optional[int] = None
 
         # Zmienne głównego interfejsu
         self.speed_mult_var = 5.0
@@ -593,7 +595,7 @@ class SkiSimulationApp:
         self.draw_panel = tk.Frame(c_slope, bg=UI_CARD, pady=6)
         tools = [
             ("inspect", "Podgląd parametrów komórki"),
-            ("border", "Krawędzie trasy (LPM: szerokość, PPM: usuń)"),
+            ("border", "Krawędź lewa lub prawa osobno (LPM: przesuń, PPM: usuń pkt)"),
             ("obstacle", "Przeszkoda / słup (LPM: dodaj, PPM: usuń)"),
             ("ice", "Plama lodu (LPM: dodaj, PPM: usuń)"),
             ("mogul", "Pole muld (LPM: dodaj, PPM: usuń)"),
@@ -717,6 +719,7 @@ class SkiSimulationApp:
 
         self.canvas.mpl_connect("motion_notify_event", self._on_canvas_motion)
         self.canvas.mpl_connect("button_press_event", self._on_canvas_click)
+        self.canvas.mpl_connect("button_release_event", self._on_canvas_release)
 
     # ==================================================================
     # Scena Matplotlib i płynna aktualizacja widoków
@@ -807,20 +810,12 @@ class SkiSimulationApp:
         m = self.model
         t = m.terrain
 
-        # 1. Nawierzchnia stoku i punkty edycji granic
+        # 1. Nawierzchnia stoku i niezależne punkty edycji lewej oraz prawej granicy
         self.surface_img.set_data(build_surface_rgb(t))
         if self.mouse_tool_var.get() == "border":
-            c_xl, c_xr, c_y = [], [], []
-            for pt in self.config.slope.border_points:
-                py = float(pt[0]) * (t.length - 1)
-                pw = float(pt[1])
-                po = float(pt[2]) if len(pt) > 2 else 0.0
-                center = t.width / 2.0 + po
-                c_y.append(py)
-                c_xl.append(max(0.0, center - pw / 2.0))
-                c_xr.append(min(float(t.width), center + pw / 2.0))
-            self._ctrl_left_line.set_data(c_xl, c_y)
-            self._ctrl_right_line.set_data(c_xr, c_y)
+            l_pts, r_pts = self._get_effective_side_points()
+            self._ctrl_left_line.set_data([p[1] for p in l_pts], [p[0] * (t.length - 1) for p in l_pts])
+            self._ctrl_right_line.set_data([p[1] for p in r_pts], [p[0] * (t.length - 1) for p in r_pts])
         else:
             self._ctrl_left_line.set_data([], [])
             self._ctrl_right_line.set_data([], [])
@@ -925,9 +920,33 @@ class SkiSimulationApp:
     # ==================================================================
     # Obsługa suwaków głównego panelu
     # ==================================================================
+    def _get_effective_side_points(self) -> Tuple[List[List[float]], List[List[float]]]:
+        """Zwraca niezależne listy punktów [pozycja, x] dla lewej i prawej granicy trasy."""
+        s = self.config.slope
+        if s.left_border_points and s.right_border_points:
+            return copy.deepcopy(s.left_border_points), copy.deepcopy(s.right_border_points)
+        l_pts: List[List[float]] = []
+        r_pts: List[List[float]] = []
+        for pt in s.border_points:
+            pos = float(pt[0])
+            w = float(pt[1])
+            off = float(pt[2]) if len(pt) > 2 else 0.0
+            c = s.width / 2.0 + off
+            l_pts.append([round(pos, 3), round(max(0.5, c - w / 2.0), 2)])
+            r_pts.append([round(pos, 3), round(min(s.width - 0.5, c + w / 2.0), 2)])
+        return l_pts, r_pts
+
+    def _ensure_asymmetric_borders(self) -> None:
+        if not (self.config.slope.left_border_points and self.config.slope.right_border_points):
+            l_pts, r_pts = self._get_effective_side_points()
+            self.config.slope.left_border_points = l_pts
+            self.config.slope.right_border_points = r_pts
+
     def _sync_sliders_from_config(self) -> None:
         self.sl_length.set_value(float(self.config.slope.length))
-        med_w = float(np.median([pt[1] for pt in self.config.slope.border_points])) if self.config.slope.border_points else 40.0
+        med_w = float(np.median(self.model.terrain.trail_width)) if hasattr(self, "model") else (
+            float(np.median([pt[1] for pt in self.config.slope.border_points])) if self.config.slope.border_points else 48.0
+        )
         self.sl_width.set_value(med_w)
         mean_ang = float(np.mean([pt[1] for pt in self.config.slope.inclination_points])) if self.config.slope.inclination_points else 18.0
         self.sl_angle.set_value(mean_ang)
@@ -959,15 +978,38 @@ class SkiSimulationApp:
         target_ang = float(self.sl_angle.get_value())
 
         self.config.slope.length = new_len
+        old_grid_w = float(self.config.slope.width)
         pts = self.config.slope.border_points
-        cur_med = float(np.median([p[1] for p in pts])) if pts else target_w
+        cur_med = float(np.median(self.model.terrain.trail_width)) if hasattr(self, "model") else (
+            float(np.median([p[1] for p in pts])) if pts else target_w
+        )
         scale_w = target_w / max(4.0, cur_med)
         max_w = 12.0
         for p in pts:
             p[1] = round(max(6.0, float(p[1]) * scale_w), 2)
             off = abs(float(p[2])) if len(p) > 2 else 0.0
             max_w = max(max_w, p[1] + 2.0 * off)
-        self.config.slope.width = int(max(24, math.ceil(max_w + 12.0)))
+
+        if self.config.slope.left_border_points and self.config.slope.right_border_points:
+            old_c = old_grid_w / 2.0
+            span_need = 12.0
+            for p in self.config.slope.left_border_points:
+                dist = (p[1] - old_c) * scale_w
+                span_need = max(span_need, 2.0 * abs(dist))
+                p[1] = dist  # tymczasowo względem środka
+            for p in self.config.slope.right_border_points:
+                dist = (p[1] - old_c) * scale_w
+                span_need = max(span_need, 2.0 * abs(dist))
+                p[1] = dist
+            new_grid_w = int(max(24, math.ceil(max(max_w, span_need) + 12.0)))
+            new_c = new_grid_w / 2.0
+            for p in self.config.slope.left_border_points:
+                p[1] = round(float(np.clip(new_c + p[1], 0.5, new_grid_w - 4.5)), 2)
+            for p in self.config.slope.right_border_points:
+                p[1] = round(float(np.clip(new_c + p[1], 4.5, new_grid_w - 0.5)), 2)
+            self.config.slope.width = new_grid_w
+        else:
+            self.config.slope.width = int(max(24, math.ceil(max_w + 12.0)))
 
         ipts = self.config.slope.inclination_points
         cur_ang = float(np.mean([p[1] for p in ipts])) if ipts else target_ang
@@ -1129,6 +1171,8 @@ class SkiSimulationApp:
         ])
         pts.sort(key=lambda r: float(r[0]))
         self.config.slope.border_points = pts
+        self.config.slope.left_border_points = []
+        self.config.slope.right_border_points = []
         self.rebuild_simulation()
 
     def _on_canvas_motion(self, event: Any) -> None:
@@ -1137,6 +1181,32 @@ class SkiSimulationApp:
         t = self.model.terrain
         x = float(np.clip(event.xdata, 0.0, t.width - 1.0))
         y = float(np.clip(event.ydata, 0.0, t.length - 1.0))
+
+        # Płynne przeciąganie uchwytu wybranej (lewej albo prawej) krawędzi stoku
+        if (
+            self._dragging_border_side in ("left", "right")
+            and self._dragging_border_idx is not None
+            and event.inaxes == self.ax_slope
+            and self.model.simulation_step == 0
+        ):
+            yi = int(np.clip(round(y), 0, t.length - 1))
+            rel_y = round(y / max(1.0, t.length - 1.0), 3)
+            if self._dragging_border_side == "left":
+                pts_side = self.config.slope.left_border_points
+                new_x = round(float(np.clip(x, 0.5, t.right_f[yi] - 4.0)), 2)
+            else:
+                pts_side = self.config.slope.right_border_points
+                new_x = round(float(np.clip(x, t.left_f[yi] + 4.0, t.width - 0.5)), 2)
+            if 0 <= self._dragging_border_idx < len(pts_side):
+                # Skrajne punkty (start=0.0, meta=1.0) przesuwają się tylko w poziomie
+                fixed_end = pts_side[self._dragging_border_idx][0] in (0.0, 1.0) and self._dragging_border_idx in (0, len(pts_side) - 1)
+                pts_side[self._dragging_border_idx][1] = new_x
+                if not fixed_end:
+                    pts_side[self._dragging_border_idx][0] = rel_y
+                self.model = SkiModel(self.config, record_snapshots=True)
+                self._update_views(full_redraw=True)
+                return
+
         xi, yi = int(round(x)), int(round(y))
         lb, rb = t.get_borders_float(y)
         self.cursor_var.set(
@@ -1144,6 +1214,14 @@ class SkiSimulationApp:
             f"kąt={t.get_slope_angle(y):4.1f}° | śnieg={t.snow[yi, xi]:.2f} | lód={t.get_ice_intensity(x, y):.2f} | "
             f"muldy={t.get_mogul_roughness(x, y):.2f}"
         )
+
+    def _on_canvas_release(self, _event: Any) -> None:
+        if self._dragging_border_side is not None:
+            self.config.slope.left_border_points.sort(key=lambda r: float(r[0]))
+            self.config.slope.right_border_points.sort(key=lambda r: float(r[0]))
+            self._dragging_border_side = None
+            self._dragging_border_idx = None
+            self.rebuild_simulation()
 
     def _on_canvas_click(self, event: Any) -> None:
         if event.inaxes != self.ax_slope or event.xdata is None or event.ydata is None:
@@ -1162,25 +1240,39 @@ class SkiSimulationApp:
         t = self.model.terrain
         x = float(np.clip(event.xdata, 0.0, t.width - 1.0))
         y = float(np.clip(event.ydata, 0.0, t.length - 1.0))
+        yi = int(np.clip(round(y), 0, t.length - 1))
         rel_y = round(y / max(1.0, t.length - 1.0), 3)
 
         if tool == "border":
-            pts = copy.deepcopy(self.config.slope.border_points)
-            if event.button == 3 and len(pts) > 2:
-                idx = int(np.argmin([abs(float(p[0]) - rel_y) for p in pts]))
-                del pts[idx]
+            self._ensure_asymmetric_borders()
+            # Rozstrzygnięcie, czy kliknięto bliżej lewej czy prawej krawędzi stoku
+            mid_x = 0.5 * (t.left_f[yi] + t.right_f[yi])
+            side = "left" if x < mid_x else "right"
+            pts_side = self.config.slope.left_border_points if side == "left" else self.config.slope.right_border_points
+
+            if event.button == 3:
+                if len(pts_side) > 2:
+                    idx = int(np.argmin([abs(float(p[0]) - rel_y) for p in pts_side]))
+                    del pts_side[idx]
+                    self.rebuild_simulation()
             elif event.button == 1:
-                idx_near = int(np.argmin([abs(float(p[0]) - rel_y) for p in pts])) if pts else -1
-                cur_off = float(pts[idx_near][2]) if (idx_near >= 0 and len(pts[idx_near]) > 2) else 0.0
-                center = t.width / 2.0 + cur_off
-                new_w = round(max(5.0, min(t.width - 4.0, 2.0 * abs(x - center))), 2)
-                if idx_near >= 0 and abs(float(pts[idx_near][0]) - rel_y) < 0.04:
-                    pts[idx_near] = [rel_y, new_w, cur_off]
+                if side == "left":
+                    new_x = round(float(np.clip(x, 0.5, t.right_f[yi] - 4.0)), 2)
                 else:
-                    pts.append([rel_y, new_w, cur_off])
-                pts.sort(key=lambda r: float(r[0]))
-            self.config.slope.border_points = pts
-            self.rebuild_simulation()
+                    new_x = round(float(np.clip(x, t.left_f[yi] + 4.0, t.width - 0.5)), 2)
+                idx_near = int(np.argmin([abs(float(p[0]) - rel_y) for p in pts_side])) if pts_side else -1
+                if idx_near >= 0 and abs(float(pts_side[idx_near][0]) - rel_y) < 0.045:
+                    if pts_side[idx_near][0] not in (0.0, 1.0):
+                        pts_side[idx_near][0] = rel_y
+                    pts_side[idx_near][1] = new_x
+                    drag_idx = idx_near
+                else:
+                    pts_side.append([rel_y, new_x])
+                    pts_side.sort(key=lambda r: float(r[0]))
+                    drag_idx = next(i for i, p in enumerate(pts_side) if p[0] == rel_y and p[1] == new_x)
+                self.rebuild_simulation()
+                self._dragging_border_side = side
+                self._dragging_border_idx = drag_idx
 
         elif tool == "obstacle":
             obs = copy.deepcopy(self.config.slope.obstacles)
@@ -1404,7 +1496,11 @@ class SkiSimulationApp:
     def _pull_adv(self, bindings: List[Callable[[], None]], editors: Tuple[PointsListEditor, ...]) -> None:
         for fn in bindings:
             fn()
-        self.config.slope.border_points = editors[0].get_items()
+        new_bp = editors[0].get_items()
+        if new_bp != self.config.slope.border_points:
+            self.config.slope.left_border_points = []
+            self.config.slope.right_border_points = []
+        self.config.slope.border_points = new_bp
         self.config.slope.inclination_points = editors[1].get_items()
         self.config.slope.obstacles = editors[2].get_items()
         self.config.slope.ice_patches = editors[3].get_items()
